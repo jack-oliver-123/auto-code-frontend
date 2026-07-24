@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import axios from 'axios'
 import { storeToRefs } from 'pinia'
 import { message } from 'ant-design-vue'
 import type { TableColumnsType, TableProps } from 'ant-design-vue'
@@ -121,6 +122,19 @@ function isCurrentUser(user: UserRecord): boolean {
   return !!user.id && user.id === currentUser.value?.id
 }
 
+function isForbiddenResponse(error: unknown): boolean {
+  if (error instanceof ApiError && error.code === 40101) {
+    return true
+  }
+
+  if (!axios.isAxiosError(error)) {
+    return false
+  }
+
+  const responseData = error.response?.data as { code?: number } | undefined
+  return error.response?.status === 403 || responseData?.code === 40101
+}
+
 async function loadUsers() {
   const requestId = ++listRequestId
   loading.value = true
@@ -154,7 +168,7 @@ async function loadUsers() {
       return
     }
 
-    if (error instanceof ApiError && error.code === 40101) {
+    if (isForbiddenResponse(error)) {
       await router.replace('/403')
       return
     }

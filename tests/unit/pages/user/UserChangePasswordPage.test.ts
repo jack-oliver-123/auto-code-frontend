@@ -32,6 +32,7 @@ async function mountPasswordPage() {
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { template: '<div />' } },
+      { path: '/user/login', component: { template: '<div />' } },
       { path: '/user/change-password', component: { template: '<div />' } },
       { path: '/admin/userManage', component: { template: '<div />' } },
     ],
@@ -59,14 +60,9 @@ describe('UserChangePasswordPage', () => {
     vi.clearAllMocks()
   })
 
-  it('refreshes the session and continues to the intended page after changing password', async () => {
+  it('updates the local session and continues without depending on a second session request', async () => {
     serviceMocks.changeUserPassword.mockResolvedValue(true)
-    serviceMocks.fetchLoginUser.mockResolvedValue({
-      id: '301',
-      userAccount: 'created-user',
-      userRole: 'user',
-      needChangePassword: false,
-    })
+    serviceMocks.fetchLoginUser.mockRejectedValue(new Error('temporary network failure'))
     const { loginUserStore, router, wrapper } = await mountPasswordPage()
 
     await wrapper.get('form').trigger('submit')
@@ -78,6 +74,7 @@ describe('UserChangePasswordPage', () => {
       checkPassword: 'New-Password-2!',
     })
     expect(loginUserStore.currentUser?.needChangePassword).toBe(false)
+    expect(serviceMocks.fetchLoginUser).not.toHaveBeenCalled()
     expect(router.currentRoute.value.path).toBe('/admin/userManage')
   })
 

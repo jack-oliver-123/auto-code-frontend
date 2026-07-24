@@ -70,21 +70,37 @@ async function handleSubmit() {
       newPassword: formModel.newPassword,
       checkPassword: formModel.checkPassword,
     })
-
-    formModel.oldPassword = ''
-    formModel.newPassword = ''
-    formModel.checkPassword = ''
-
-    const loginUser = await loginUserStore.ensureSession(true)
-
-    if (!loginUser || loginUser.needChangePassword) {
-      throw new Error('密码已提交，但会话状态尚未更新，请重新登录')
-    }
-
-    message.success('密码已更新')
-    await router.replace(getSafeRedirect(route.query.redirect))
   } catch (error) {
     submitError.value = getErrorMessage(error, '修改密码失败，请稍后重试')
+    submitting.value = false
+    return
+  }
+
+  formModel.oldPassword = ''
+  formModel.newPassword = ''
+  formModel.checkPassword = ''
+
+  const redirect = getSafeRedirect(route.query.redirect)
+  const loginUser = loginUserStore.currentUser
+  const navigationTarget = loginUser
+    ? redirect
+    : {
+        path: '/user/login',
+        query: redirect === '/' ? undefined : { redirect },
+      }
+
+  if (!loginUser) {
+    loginUserStore.clearLoginUser()
+    message.success('密码已更新，请使用新密码重新登录')
+  } else {
+    loginUserStore.setLoginUser({ ...loginUser, needChangePassword: false })
+    message.success('密码已更新')
+  }
+
+  try {
+    await router.replace(navigationTarget)
+  } catch (error) {
+    submitError.value = getErrorMessage(error, '密码已更新，但页面跳转失败，请手动返回首页')
   } finally {
     submitting.value = false
   }

@@ -28,7 +28,43 @@ const editorValues: UserEditorValues = {
   userRole: 'user',
 }
 
-describe('UserManagePage creation flow', () => {
+async function mountUserManagePage() {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  useLoginUserStore().setLoginUser({
+    id: '1',
+    userAccount: 'admin-user',
+    userRole: 'admin',
+    needChangePassword: false,
+  })
+
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/admin/userManage', component: { template: '<div />' } },
+      { path: '/403', component: { template: '<div />' } },
+    ],
+  })
+  await router.push('/admin/userManage')
+  await router.isReady()
+
+  const wrapper = shallowMount(UserManagePage, {
+    global: {
+      plugins: [pinia, router],
+      stubs: {
+        UserEditorModal: true,
+        InitialPasswordModal: true,
+      },
+      config: {
+        warnHandler: () => undefined,
+      },
+    },
+  })
+
+  return { router, wrapper }
+}
+
+describe('UserManagePage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     serviceMocks.queryUsers.mockResolvedValue({ records: [], total: 0 })
@@ -42,37 +78,7 @@ describe('UserManagePage creation flow', () => {
       }),
     )
 
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    useLoginUserStore().setLoginUser({
-      id: '1',
-      userAccount: 'admin-user',
-      userRole: 'admin',
-      needChangePassword: false,
-    })
-
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [
-        { path: '/admin/userManage', component: { template: '<div />' } },
-        { path: '/403', component: { template: '<div />' } },
-      ],
-    })
-    await router.push('/admin/userManage')
-    await router.isReady()
-
-    const wrapper = shallowMount(UserManagePage, {
-      global: {
-        plugins: [pinia, router],
-        stubs: {
-          UserEditorModal: true,
-          InitialPasswordModal: true,
-        },
-        config: {
-          warnHandler: () => undefined,
-        },
-      },
-    })
+    const { wrapper } = await mountUserManagePage()
     await flushPromises()
 
     const editor = wrapper.findComponent(UserEditorModal)
@@ -97,5 +103,21 @@ describe('UserManagePage creation flow', () => {
     await flushPromises()
     expect(wrapper.findComponent(InitialPasswordModal).props('open')).toBe(false)
     expect(wrapper.findComponent(InitialPasswordModal).props('credential')).toBeNull()
+  })
+
+  it('routes an Axios HTTP 403 response to the forbidden page', async () => {
+    serviceMocks.queryUsers.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 403,
+        data: { message: '无权限访问' },
+      },
+    })
+
+    const { router, wrapper } = await mountUserManagePage()
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/403')
+    expect(wrapper.find('.test-alert').exists()).toBe(false)
   })
 })

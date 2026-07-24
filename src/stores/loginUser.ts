@@ -13,6 +13,7 @@ export const useLoginUserStore = defineStore('login-user', () => {
   const status = ref<SessionStatus>('idle')
   const logoutLoading = ref(false)
   let sessionRequest: Promise<LoginUser | null> | null = null
+  let sessionGeneration = 0
 
   const isAdmin = computed(() => currentUser.value?.userRole === 'admin')
   const isAuthenticated = computed(() => status.value === 'authenticated' && !!currentUser.value)
@@ -20,14 +21,29 @@ export const useLoginUserStore = defineStore('login-user', () => {
     () => isAuthenticated.value && currentUser.value?.needChangePassword === true,
   )
 
-  function setLoginUser(user: LoginUser) {
+  function applyLoginUser(user: LoginUser) {
     currentUser.value = user
     status.value = 'authenticated'
   }
 
-  function clearLoginUser() {
+  function applyGuestSession() {
     currentUser.value = null
     status.value = 'guest'
+  }
+
+  function invalidateSessionRequest() {
+    sessionGeneration += 1
+    sessionRequest = null
+  }
+
+  function setLoginUser(user: LoginUser) {
+    invalidateSessionRequest()
+    applyLoginUser(user)
+  }
+
+  function clearLoginUser() {
+    invalidateSessionRequest()
+    applyGuestSession()
   }
 
   async function ensureSession(force = false): Promise<LoginUser | null> {
@@ -43,18 +59,27 @@ export const useLoginUserStore = defineStore('login-user', () => {
       return sessionRequest
     }
 
+    const requestGeneration = sessionGeneration
     status.value = 'loading'
-    sessionRequest = fetchLoginUser()
+    const request = fetchLoginUser()
       .then((user) => {
-        setLoginUser(user)
+        if (requestGeneration !== sessionGeneration) {
+          return currentUser.value
+        }
+
+        applyLoginUser(user)
         return user
       })
       .catch((error: unknown) => {
+        if (requestGeneration !== sessionGeneration) {
+          return currentUser.value
+        }
+
         if (
           (error instanceof ApiError && error.code === 40100) ||
           (axios.isAxiosError(error) && error.response?.status === 401)
         ) {
-          clearLoginUser()
+          applyGuestSession()
           return null
         }
 
@@ -62,10 +87,13 @@ export const useLoginUserStore = defineStore('login-user', () => {
         throw error
       })
       .finally(() => {
-        sessionRequest = null
+        if (sessionRequest === request) {
+          sessionRequest = null
+        }
       })
 
-    return sessionRequest
+    sessionRequest = request
+    return request
   }
 
   async function logout() {
