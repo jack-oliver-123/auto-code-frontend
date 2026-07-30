@@ -11,6 +11,13 @@ const standardUser: LoginUser = {
   needChangePassword: false,
 }
 
+const adminUser: LoginUser = {
+  ...standardUser,
+  id: '1',
+  userAccount: 'admin-user',
+  userRole: 'admin',
+}
+
 function makeRoute(
   path: string,
   meta: RouteLocationNormalized['meta'] = {},
@@ -62,5 +69,22 @@ describe('authentication route decisions', () => {
         standardUser,
       ),
     ).toEqual({ name: '无权限' })
+  })
+
+  it('protects owner application routes while allowing their owner session', () => {
+    const route = makeRoute('/app/12', { requiresAuth: true })
+
+    expect(resolveAuthRedirect(route, null)).toEqual({
+      name: '用户登录',
+      query: { redirect: '/app/12' },
+    })
+    expect(resolveAuthRedirect(route, standardUser)).toBeUndefined()
+  })
+
+  it('allows only administrators into application management routes', () => {
+    const route = makeRoute('/admin/appManage', { requiresAuth: true, requiresAdmin: true })
+
+    expect(resolveAuthRedirect(route, standardUser)).toEqual({ name: '无权限' })
+    expect(resolveAuthRedirect(route, adminUser)).toBeUndefined()
   })
 })

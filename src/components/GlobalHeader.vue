@@ -6,7 +6,7 @@ import type { MenuProps } from 'ant-design-vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import logoUrl from '@/assets/logo.png'
-import { globalMenuItems } from '@/config/menu'
+import { getAvailableMenuItems } from '@/config/menu'
 import { useLoginUserStore } from '@/stores/loginUser'
 import { getErrorMessage } from '@/utils/api'
 import { getSafeAvatarUrl, getUserDisplayName, getUserInitial } from '@/utils/user'
@@ -16,9 +16,7 @@ const router = useRouter()
 const loginUserStore = useLoginUserStore()
 const { currentUser, status, isAdmin, logoutLoading } = storeToRefs(loginUserStore)
 
-const availableMenuItems = computed(() =>
-  globalMenuItems.filter((item) => !item.requiresAdmin || isAdmin.value),
-)
+const availableMenuItems = computed(() => getAvailableMenuItems(isAdmin.value))
 
 const menuItems = computed<MenuProps['items']>(() =>
   availableMenuItems.value.map(({ key, label }) => ({ key, label })),
@@ -56,6 +54,16 @@ const handleGuestAction = () => {
 const handleAccountMenuClick: MenuProps['onClick'] = async ({ key }) => {
   if (key === 'users') {
     await router.push('/admin/userManage')
+    return
+  }
+
+  if (key === 'apps') {
+    await router.push('/admin/appManage')
+    return
+  }
+
+  if (key === 'chats') {
+    await router.push('/admin/chatManage')
     return
   }
 
@@ -158,6 +166,8 @@ onBeforeUnmount(() => {
                 <small>@{{ currentUser.userAccount }}</small>
               </div>
               <a-menu @click="handleAccountMenuClick">
+                <a-menu-item v-if="isAdmin" key="apps">应用管理</a-menu-item>
+                <a-menu-item v-if="isAdmin" key="chats">对话管理</a-menu-item>
                 <a-menu-item v-if="isAdmin" key="users">用户管理</a-menu-item>
                 <a-menu-divider v-if="isAdmin" />
                 <a-menu-item key="logout" :disabled="logoutLoading">
@@ -178,14 +188,15 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .global-header {
-  position: relative;
-  z-index: 10;
-  height: 68px;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 72px;
   padding: 0;
   color: var(--ac-ink);
-  background: rgb(255 255 255 / 94%);
-  border-bottom: 1px solid var(--ac-line);
-  backdrop-filter: blur(14px);
+  background: rgb(250 252 254 / 86%);
+  border-bottom: 1px solid rgb(162 183 204 / 28%);
+  backdrop-filter: blur(20px) saturate(130%);
 }
 
 .global-header::after {
@@ -193,14 +204,8 @@ onBeforeUnmount(() => {
   right: 0;
   bottom: -1px;
   left: 0;
-  height: 2px;
-  background: linear-gradient(
-    90deg,
-    var(--ac-blue) 0,
-    var(--ac-cyan) 168px,
-    rgb(8 207 169 / 18%) 260px,
-    transparent 420px
-  );
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgb(18 107 238 / 22%), transparent);
   content: '';
   pointer-events: none;
 }
@@ -209,7 +214,7 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  width: min(100% - 48px, 1440px);
+  width: min(100% - 48px, 1320px);
   height: 100%;
   margin: 0 auto;
 }
@@ -231,8 +236,8 @@ onBeforeUnmount(() => {
 
 .global-header__logo {
   display: block;
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   object-fit: cover;
   border-radius: 8px;
 }
@@ -262,14 +267,14 @@ onBeforeUnmount(() => {
 .global-header__nav {
   min-width: 0;
   height: 100%;
-  margin-left: clamp(28px, 4vw, 68px);
+  margin-left: clamp(28px, 5vw, 78px);
 }
 
 .global-header__menu {
   height: 100%;
   color: var(--ac-muted);
   font-weight: 550;
-  line-height: 67px;
+  line-height: 71px;
   background: transparent;
   border-bottom: 0;
 }
@@ -286,9 +291,9 @@ onBeforeUnmount(() => {
 
 .global-header__menu :deep(.ant-menu-item::after) {
   right: 20px;
-  bottom: 8px;
+  bottom: 10px;
   left: 20px;
-  border-bottom-width: 3px;
+  border-bottom-width: 2px;
   border-radius: 999px;
 }
 
@@ -316,9 +321,9 @@ onBeforeUnmount(() => {
   padding: 4px 10px 4px 5px;
   color: var(--ac-ink);
   text-align: left;
-  background: #f7faff;
-  border: 1px solid var(--ac-line);
-  border-radius: 999px;
+  background: rgb(255 255 255 / 68%);
+  border: 1px solid rgb(154 178 203 / 35%);
+  border-radius: 11px;
   cursor: pointer;
   transition:
     border-color 160ms ease,
@@ -364,11 +369,18 @@ onBeforeUnmount(() => {
 }
 
 .global-header__login {
-  min-width: 82px;
-  height: 38px;
+  min-width: 88px;
+  height: 40px;
   font-weight: 700;
-  border-radius: 8px;
+  background: #102940;
+  border-color: #102940;
+  border-radius: 10px;
   box-shadow: none;
+}
+
+.global-header__login:not(:disabled):hover {
+  background: var(--ac-blue-deep);
+  border-color: var(--ac-blue-deep);
 }
 
 .account-menu {

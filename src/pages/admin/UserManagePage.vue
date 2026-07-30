@@ -6,20 +6,18 @@ import { message } from 'ant-design-vue'
 import type { TableColumnsType, TableProps } from 'ant-design-vue'
 import { useRouter } from 'vue-router'
 
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
+import AdminSectionHeading from '@/components/admin/AdminSectionHeading.vue'
 import InitialPasswordModal from '@/components/user/InitialPasswordModal.vue'
 import type { CreatedUserCredential } from '@/components/user/InitialPasswordModal.vue'
+import UserDirectoryCard from '@/components/user/UserDirectoryCard.vue'
 import UserEditorModal from '@/components/user/UserEditorModal.vue'
+import UserIdentity from '@/components/user/UserIdentity.vue'
+import UserRoleBadge from '@/components/user/UserRoleBadge.vue'
 import { createUser, editUser, queryUsers, removeUser } from '@/services/user'
 import { useLoginUserStore } from '@/stores/loginUser'
 import { ApiError, getErrorMessage } from '@/utils/api'
-import {
-  formatUserDate,
-  getSafeAvatarUrl,
-  getUserDisplayName,
-  getUserInitial,
-  getUserRoleLabel,
-  userRoleOptions,
-} from '@/utils/user'
+import { formatUserDate, getUserDisplayName, userRoleOptions } from '@/utils/user'
 import type { UserEditorValues, UserRole } from '@/utils/user'
 import type { UserId, UserRecord } from '@/utils/user'
 
@@ -345,26 +343,19 @@ onMounted(() => {
 
 <template>
   <section class="user-manage">
-    <header class="user-manage__header">
-      <div class="user-manage__heading">
-        <p>ADMIN / USER DIRECTORY</p>
-        <h1>用户与权限</h1>
-        <span>查找账号、调整角色并维护可访问工作区的身份。</span>
-      </div>
-
-      <div class="user-manage__header-actions">
+    <AdminPageHeader
+      eyebrow="ADMIN / USER DIRECTORY"
+      title="用户与权限"
+      description="查找账号、调整角色并维护可访问工作区的身份。"
+    >
+      <template #actions>
         <span>{{ pageSummary }}</span>
         <a-button type="primary" size="large" @click="openCreateEditor">创建用户</a-button>
-      </div>
-    </header>
+      </template>
+    </AdminPageHeader>
 
     <form class="user-command" @submit.prevent="handleSearch">
-      <div class="user-command__header">
-        <div>
-          <p>FILTER / DIRECTORY</p>
-          <h2>筛选用户</h2>
-        </div>
-      </div>
+      <AdminSectionHeading eyebrow="FILTER / DIRECTORY" title="筛选用户" />
 
       <div class="user-command__fields">
         <label>
@@ -406,13 +397,13 @@ onMounted(() => {
     </form>
 
     <section class="user-directory" aria-labelledby="user-directory-title">
-      <div class="user-directory__header">
-        <div>
-          <p>RESULT / CURRENT BRANCH</p>
-          <h2 id="user-directory-title">身份记录</h2>
-        </div>
-        <span>{{ pageSummary }}</span>
-      </div>
+      <AdminSectionHeading
+        class="user-directory__header"
+        eyebrow="RESULT / CURRENT BRANCH"
+        title="身份记录"
+        title-id="user-directory-title"
+        :description="pageSummary"
+      />
 
       <a-alert
         v-if="loadError"
@@ -439,22 +430,7 @@ onMounted(() => {
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'identity'">
-            <div class="user-identity">
-              <a-avatar
-                class="user-identity__avatar"
-                :size="40"
-                :src="getSafeAvatarUrl(record.userAvatar)"
-              >
-                {{ getUserInitial(record) }}
-              </a-avatar>
-              <div>
-                <strong>
-                  {{ getUserDisplayName(record) }}
-                  <span v-if="isCurrentUser(record)">当前账号</span>
-                </strong>
-                <small>@{{ record.userAccount || '-' }}</small>
-              </div>
-            </div>
+            <UserIdentity :user="record" :current="isCurrentUser(record)" />
           </template>
 
           <template v-else-if="column.key === 'id'">
@@ -462,9 +438,7 @@ onMounted(() => {
           </template>
 
           <template v-else-if="column.key === 'userRole'">
-            <span class="role-tag" :class="`role-tag--${record.userRole || 'unknown'}`">
-              {{ getUserRoleLabel(record.userRole) }}
-            </span>
+            <UserRoleBadge :role="record.userRole" />
           </template>
 
           <template v-else-if="column.key === 'userProfile'">
@@ -522,57 +496,16 @@ onMounted(() => {
           >
         </a-empty>
 
-        <article v-for="record in records" v-else :key="record.id" class="user-card">
-          <div class="user-card__top">
-            <div class="user-identity">
-              <a-avatar
-                class="user-identity__avatar"
-                :size="44"
-                :src="getSafeAvatarUrl(record.userAvatar)"
-              >
-                {{ getUserInitial(record) }}
-              </a-avatar>
-              <div>
-                <strong>{{ getUserDisplayName(record) }}</strong>
-                <small>@{{ record.userAccount || '-' }}</small>
-              </div>
-            </div>
-            <span class="role-tag" :class="`role-tag--${record.userRole || 'unknown'}`">
-              {{ getUserRoleLabel(record.userRole) }}
-            </span>
-          </div>
-
-          <p class="user-card__profile">{{ record.userProfile || '未填写简介' }}</p>
-
-          <dl>
-            <div>
-              <dt>ID</dt>
-              <dd>#{{ record.id ?? '-' }}</dd>
-            </div>
-            <div>
-              <dt>创建时间</dt>
-              <dd>{{ formatUserDate(record.createTime) }}</dd>
-            </div>
-          </dl>
-
-          <div class="user-card__actions">
-            <span v-if="isCurrentUser(record)">当前账号受保护</span>
-            <div>
-              <a-button size="small" @click="openEditEditor(record)">编辑</a-button>
-              <a-popconfirm
-                :disabled="isCurrentUser(record)"
-                :title="`删除 ${getUserDisplayName(record)}？`"
-                description="删除后无法恢复。"
-                ok-text="确认删除"
-                cancel-text="取消"
-                :ok-button-props="{ danger: true, loading: deletingId === record.id }"
-                @confirm="handleDeleteUser(record)"
-              >
-                <a-button size="small" danger :disabled="isCurrentUser(record)">删除</a-button>
-              </a-popconfirm>
-            </div>
-          </div>
-        </article>
+        <UserDirectoryCard
+          v-for="record in records"
+          v-else
+          :key="record.id"
+          :user="record"
+          :current="isCurrentUser(record)"
+          :deleting="deletingId === record.id"
+          @edit="openEditEditor"
+          @delete="handleDeleteUser"
+        />
       </div>
 
       <div v-if="pagination.total > 0" class="user-directory__pagination">
@@ -608,157 +541,16 @@ onMounted(() => {
 <style scoped>
 .user-manage {
   display: grid;
-  gap: 24px;
+  gap: 0;
+  width: min(100%, 1320px);
+  margin: 0 auto;
   animation: manage-page-in 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.user-manage__hero {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) auto;
-  gap: clamp(22px, 3vw, 42px);
-  align-items: center;
-  min-height: 190px;
-  padding: clamp(28px, 4vw, 48px);
-  color: var(--ac-white);
-  background:
-    radial-gradient(circle at 78% 15%, rgb(8 207 169 / 18%), transparent 15rem),
-    linear-gradient(125deg, #0c2d59, #1058b7 72%, #087e91 130%);
-  border-radius: 8px;
-  box-shadow: 0 18px 48px rgb(16 54 102 / 18%);
-}
-
-.permission-rail {
-  display: grid;
-  grid-template-rows: auto 42px auto auto;
-  justify-items: center;
-}
-
-.permission-rail span {
-  width: 13px;
-  height: 13px;
-  background: var(--ac-cyan);
-  border: 3px solid #c7fff5;
-  border-radius: 50%;
-  box-shadow: 0 0 0 6px rgb(8 207 169 / 12%);
-}
-
-.permission-rail i {
-  width: 1px;
-  background: linear-gradient(var(--ac-cyan), rgb(255 255 255 / 32%));
-}
-
-.permission-rail span:nth-of-type(2) {
-  background: #4d7fb9;
-  border-color: #b7cce4;
-  box-shadow: none;
-}
-
-.permission-rail code {
-  margin-top: 14px;
-  color: rgb(255 255 255 / 52%);
-  font-family: var(--ac-font-code);
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  writing-mode: vertical-rl;
-}
-
-.user-manage__heading p,
-.user-command__header p,
-.user-directory__header p {
-  margin: 0 0 8px;
-  font-family: var(--ac-font-code);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-}
-
-.user-manage__heading p {
-  color: #8af4df;
-}
-
-.user-manage__heading h1 {
-  margin: 0;
-  font-family: var(--ac-font-display);
-  font-size: 54px;
-  font-weight: 650;
-  line-height: 1;
-  letter-spacing: 0;
-}
-
-.user-manage__heading > span {
-  display: block;
-  max-width: 44em;
-  margin-top: 16px;
-  color: rgb(255 255 255 / 68%);
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-.user-manage__session {
-  display: grid;
-  min-width: 210px;
-  padding: 18px 20px;
-  background: rgb(255 255 255 / 9%);
-  border: 1px solid rgb(255 255 255 / 15%);
-  border-radius: 8px;
-  backdrop-filter: blur(8px);
-}
-
-.user-manage__session small {
-  color: #8af4df;
-  font-family: var(--ac-font-code);
-  font-size: 9px;
-  letter-spacing: 0.12em;
-}
-
-.user-manage__session strong {
-  margin: 8px 0 2px;
-  overflow: hidden;
-  font-size: 15px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.user-manage__session span {
-  color: rgb(255 255 255 / 60%);
-  font-family: var(--ac-font-code);
-  font-size: 10px;
-}
-
-.user-command,
-.user-directory {
-  padding: clamp(22px, 3vw, 32px);
-  background: var(--ac-white);
-  border: 1px solid rgb(16 35 63 / 8%);
-  border-radius: 8px;
-  box-shadow: 0 12px 36px rgb(16 35 63 / 6%);
-}
-
-.user-command__header,
-.user-directory__header {
-  display: flex;
-  gap: 20px;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.user-command__header p,
-.user-directory__header p {
-  color: var(--ac-blue);
-}
-
-.user-command__header h2,
-.user-directory__header h2 {
-  margin: 0;
-  font-family: var(--ac-font-display);
-  font-size: 24px;
-  letter-spacing: 0;
-}
-
-.user-command__header .ant-btn {
-  min-width: 112px;
-  font-weight: 700;
-  border-radius: 8px;
+.user-command {
+  padding: 20px 0 24px;
+  background: transparent;
+  border-bottom: 1px solid var(--ac-line);
 }
 
 .user-command__fields {
@@ -766,7 +558,7 @@ onMounted(() => {
   grid-template-columns: minmax(120px, 0.7fr) repeat(3, minmax(150px, 1fr)) auto;
   gap: 14px;
   align-items: end;
-  margin-top: 24px;
+  margin-top: 16px;
 }
 
 .user-command__fields label {
@@ -805,18 +597,20 @@ onMounted(() => {
   border-radius: 8px;
 }
 
-.user-directory__header {
-  margin-bottom: 22px;
+.user-directory {
+  margin-top: 24px;
+  overflow: hidden;
+  background: var(--ac-white);
+  border: 1px solid var(--ac-line);
+  border-radius: 8px;
 }
 
-.user-directory__header > span {
-  color: var(--ac-muted);
-  font-family: var(--ac-font-code);
-  font-size: 11px;
+.user-directory__header {
+  padding: 20px 20px 18px;
 }
 
 .user-directory__error {
-  margin-bottom: 18px;
+  margin: 0 20px 18px;
 }
 
 .user-directory__table :deep(.ant-table) {
@@ -829,7 +623,7 @@ onMounted(() => {
   font-size: 11px;
   font-weight: 750;
   letter-spacing: 0.05em;
-  background: #f4f8fc;
+  background: #f3f6fa;
   border-bottom-color: var(--ac-line);
 }
 
@@ -846,89 +640,11 @@ onMounted(() => {
   scrollbar-width: thin;
 }
 
-.user-identity {
-  display: flex;
-  gap: 11px;
-  align-items: center;
-  min-width: 0;
-}
-
-.user-identity__avatar {
-  flex: 0 0 auto;
-  color: var(--ac-white);
-  font-family: var(--ac-font-display);
-  font-weight: 700;
-  background: linear-gradient(145deg, var(--ac-blue), var(--ac-cyan));
-}
-
-.user-identity > div {
-  display: grid;
-  min-width: 0;
-}
-
-.user-identity strong {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.user-identity strong span {
-  padding: 2px 6px;
-  color: var(--ac-blue);
-  font-family: var(--ac-font-code);
-  font-size: 8px;
-  background: rgb(18 107 238 / 9%);
-  border-radius: 999px;
-}
-
-.user-identity small {
-  margin-top: 3px;
-  overflow: hidden;
-  color: var(--ac-muted);
-  font-family: var(--ac-font-code);
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .user-id,
 .user-date {
   color: var(--ac-muted);
   font-family: var(--ac-font-code);
   font-size: 10px;
-}
-
-.role-tag {
-  display: inline-flex;
-  align-items: center;
-  min-height: 26px;
-  padding: 0 9px;
-  font-size: 11px;
-  font-weight: 700;
-  border-radius: 999px;
-}
-
-.role-tag--admin {
-  color: #075d50;
-  background: rgb(8 207 169 / 14%);
-  border: 1px solid rgb(8 181 151 / 20%);
-}
-
-.role-tag--user {
-  color: #175bad;
-  background: rgb(18 107 238 / 10%);
-  border: 1px solid rgb(18 107 238 / 16%);
-}
-
-.role-tag--unknown {
-  color: var(--ac-muted);
-  background: #edf2f7;
-  border: 1px solid var(--ac-line);
 }
 
 .user-profile {
@@ -952,8 +668,7 @@ onMounted(() => {
 .user-directory__pagination {
   display: flex;
   justify-content: flex-end;
-  margin-top: 24px;
-  padding-top: 22px;
+  padding: 18px 20px;
   border-top: 1px solid var(--ac-line);
 }
 
@@ -976,65 +691,19 @@ onMounted(() => {
 }
 
 @media (max-width: 820px) {
-  .user-manage__hero {
-    grid-template-columns: 56px 1fr;
+  .user-directory {
+    overflow: visible;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
   }
 
-  .user-manage__session {
-    grid-column: 2;
-    min-width: 0;
-  }
-
-  .permission-rail {
-    grid-row: 1 / span 2;
+  .user-directory__header {
+    padding: 0 0 15px;
   }
 
   .user-command__fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 820px) {
-  .user-manage {
-    gap: 16px;
-  }
-
-  .user-manage__hero {
-    grid-template-columns: 1fr;
-    padding: 28px 24px;
-    border-radius: 8px;
-  }
-
-  .permission-rail {
-    grid-row: auto;
-    grid-template-rows: auto;
-    grid-template-columns: auto 48px auto 1fr;
-    justify-content: start;
-    align-items: center;
-  }
-
-  .permission-rail i {
-    width: 48px;
-    height: 1px;
-  }
-
-  .permission-rail code {
-    margin: 0 0 0 12px;
-    writing-mode: initial;
-  }
-
-  .user-manage__heading h1 {
-    font-size: 40px;
-  }
-
-  .user-manage__session {
-    grid-column: auto;
-  }
-
-  .user-command,
-  .user-directory {
-    padding: 20px 16px;
-    border-radius: 8px;
   }
 
   .user-directory__table {
@@ -1044,74 +713,14 @@ onMounted(() => {
   .user-directory__mobile {
     display: grid;
     gap: 12px;
+    padding: 0 0 18px;
   }
 
-  .user-card {
+  .user-card--skeleton {
     padding: 16px;
-    background: #f9fbfe;
+    background: var(--ac-white);
     border: 1px solid var(--ac-line);
     border-radius: 8px;
-  }
-
-  .user-card__top {
-    display: flex;
-    gap: 12px;
-    align-items: flex-start;
-    justify-content: space-between;
-  }
-
-  .user-card__profile {
-    margin: 15px 0;
-    color: #42536a;
-    font-size: 13px;
-    line-height: 1.65;
-  }
-
-  .user-card dl {
-    display: grid;
-    grid-template-columns: 0.7fr 1.3fr;
-    gap: 12px;
-    margin: 0;
-    padding: 13px 0;
-    border-top: 1px solid var(--ac-line);
-    border-bottom: 1px solid var(--ac-line);
-  }
-
-  .user-card dl div {
-    min-width: 0;
-  }
-
-  .user-card dt {
-    color: var(--ac-muted);
-    font-size: 10px;
-  }
-
-  .user-card dd {
-    margin: 4px 0 0;
-    overflow: hidden;
-    font-family: var(--ac-font-code);
-    font-size: 10px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .user-card__actions {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    justify-content: space-between;
-    margin-top: 14px;
-  }
-
-  .user-card__actions > span {
-    color: var(--ac-muted);
-    font-size: 10px;
-  }
-
-  .user-card__actions > div {
-    display: flex;
-    gap: 8px;
-    margin-left: auto;
   }
 
   .user-directory__pagination {
@@ -1126,19 +735,6 @@ onMounted(() => {
 }
 
 @media (max-width: 560px) {
-  .user-command__header,
-  .user-directory__header {
-    align-items: flex-start;
-  }
-
-  .user-command__header {
-    flex-direction: column;
-  }
-
-  .user-command__header .ant-btn {
-    width: 100%;
-  }
-
   .user-command__fields {
     grid-template-columns: 1fr;
   }
@@ -1152,180 +748,17 @@ onMounted(() => {
   }
 
   .user-directory__header {
-    gap: 8px;
+    padding: 18px 16px 15px;
   }
 
-  .user-directory__header > span {
-    max-width: 12em;
-    text-align: right;
+  .user-directory__error {
+    margin-inline: 16px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .user-manage {
     animation: none;
-  }
-}
-
-/* Compact directory layout: keep the table in the first working viewport. */
-.user-manage {
-  gap: 0;
-  width: min(100%, 1320px);
-  margin: 0 auto;
-}
-
-.user-manage__header {
-  display: flex;
-  gap: 32px;
-  align-items: end;
-  justify-content: space-between;
-  padding: 4px 0 24px;
-  border-bottom: 1px solid var(--ac-line);
-}
-
-.user-manage__heading p {
-  margin: 0 0 8px;
-  color: var(--ac-blue);
-  font-family: var(--ac-font-code);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-}
-
-.user-manage__heading h1 {
-  color: var(--ac-ink);
-  font-size: 38px;
-  line-height: 1.08;
-}
-
-.user-manage__heading > span {
-  max-width: none;
-  margin-top: 8px;
-  color: var(--ac-muted);
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.user-manage__header-actions {
-  display: flex;
-  gap: 18px;
-  align-items: center;
-  flex: 0 0 auto;
-}
-
-.user-manage__header-actions > span {
-  color: var(--ac-muted);
-  font-family: var(--ac-font-code);
-  font-size: 10px;
-}
-
-.user-manage__header-actions .ant-btn {
-  min-width: 112px;
-  height: 42px;
-  font-weight: 700;
-  border-radius: 8px;
-}
-
-.user-command {
-  padding: 20px 0 24px;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--ac-line);
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.user-command__header h2 {
-  font-size: 19px;
-}
-
-.user-command__header p {
-  margin-bottom: 5px;
-}
-
-.user-command__fields {
-  margin-top: 16px;
-}
-
-.user-directory {
-  margin-top: 24px;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--ac-line);
-  box-shadow: none;
-}
-
-.user-directory__header {
-  margin-bottom: 18px;
-  padding: 20px 20px 0;
-}
-
-.user-directory__header h2 {
-  font-size: 21px;
-}
-
-.user-directory__error {
-  margin: 0 20px 18px;
-}
-
-.user-directory__table :deep(.ant-table-thead > tr > th) {
-  background: #f3f6fa;
-}
-
-.user-directory__pagination {
-  margin-top: 0;
-  padding: 18px 20px;
-}
-
-@media (max-width: 820px) {
-  .user-manage__header {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 18px;
-  }
-
-  .user-manage__header-actions {
-    justify-content: space-between;
-  }
-
-  .user-command {
-    padding: 20px 0 24px;
-  }
-
-  .user-directory {
-    padding: 0;
-  }
-
-  .user-directory__mobile {
-    padding: 0 16px 18px;
-  }
-}
-
-@media (max-width: 560px) {
-  .user-manage__heading h1 {
-    font-size: 32px;
-  }
-
-  .user-manage__header-actions {
-    align-items: stretch;
-    flex-direction: column-reverse;
-    gap: 10px;
-  }
-
-  .user-manage__header-actions .ant-btn {
-    width: 100%;
-  }
-
-  .user-manage__header-actions > span {
-    text-align: left;
-  }
-
-  .user-directory__header {
-    padding: 18px 16px 0;
-  }
-
-  .user-directory__error {
-    margin-inline: 16px;
   }
 }
 </style>

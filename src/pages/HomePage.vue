@@ -1,663 +1,559 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { SendOutlined } from '@ant-design/icons-vue'
 import { storeToRefs } from 'pinia'
+import { message } from 'ant-design-vue'
+import { useRouter } from 'vue-router'
 
+import AppCollection from '@/components/app/AppCollection.vue'
+import {
+  createApplication,
+  deleteOwnerApplication,
+  queryFeaturedApplications,
+  queryMyApplications,
+} from '@/services/app'
 import { useLoginUserStore } from '@/stores/loginUser'
-import { getUserDisplayName, getUserRoleLabel } from '@/utils/user'
+import { getErrorMessage } from '@/utils/api'
+import type { ApplicationRecord } from '@/utils/app'
 
+interface CollectionState {
+  search: string
+  appliedSearch: string
+  page: number
+  pageSize: number
+  total: number
+  records: ApplicationRecord[]
+  loading: boolean
+  error: string
+}
+
+function createCollectionState(): CollectionState {
+  return reactive({
+    search: '',
+    appliedSearch: '',
+    page: 1,
+    pageSize: 8,
+    total: 0,
+    records: [],
+    loading: false,
+    error: '',
+  })
+}
+
+const router = useRouter()
 const loginUserStore = useLoginUserStore()
-const { currentUser, isAdmin, status } = storeToRefs(loginUserStore)
+const { currentUser, status } = storeToRefs(loginUserStore)
+const prompt = ref('')
+const promptError = ref('')
+const creating = ref(false)
+const deletingId = ref('')
+const myApps = createCollectionState()
+const featuredApps = createCollectionState()
+let myRequestId = 0
+let featuredRequestId = 0
 
 const isSessionLoading = computed(() => status.value === 'idle' || status.value === 'loading')
-const displayName = computed(() => getUserDisplayName(currentUser.value))
-const roleLabel = computed(() => getUserRoleLabel(currentUser.value?.userRole))
+
+const promptIdeas = ['门店巡检与异常上报', '社区活动报名与签到', '小团队排班和请假']
+
+const publicFlowSteps = [
+  {
+    index: '01',
+    scene: 'prompt',
+    label: '自然语言输入',
+    title: '把工作方式说清楚',
+    description: '告诉我们谁会使用 要解决什么 还有你在意的细节',
+  },
+  {
+    index: '02',
+    scene: 'generate',
+    label: '实时生成',
+    title: '让页面和数据一起生成',
+    description: '界面 数据和交互在同一个工作区逐步成形',
+  },
+  {
+    index: '03',
+    scene: 'preview',
+    label: '即时预览',
+    title: '边看结果边继续调整',
+    description: '预览始终在旁边 继续描述变化直到真正顺手',
+  },
+  {
+    index: '04',
+    scene: 'publish',
+    label: '一键发布',
+    title: '准备好再发布给别人',
+    description: '确认效果后生成访问地址 随时回来继续维护',
+  },
+]
+
+const publicFlowRef = ref<HTMLElement | null>(null)
+const activePublicFlowStep = ref(-1)
+let publicFlowObserver: IntersectionObserver | undefined
+
+function applyPromptIdea(value: string) {
+  prompt.value = value
+  promptError.value = ''
+}
+
+function beginPublicBuild() {
+  void router.push('/user/login')
+}
+
+function stopPublicFlowObserver() {
+  publicFlowObserver?.disconnect()
+  publicFlowObserver = undefined
+}
+
+function startPublicFlowObserver() {
+  stopPublicFlowObserver()
+  activePublicFlowStep.value = -1
+
+  if (!publicFlowRef.value || typeof IntersectionObserver === 'undefined') {
+    return
+  }
+
+  const steps = Array.from(publicFlowRef.value.querySelectorAll<HTMLElement>('[data-flow-step]'))
+  publicFlowObserver = new IntersectionObserver(
+    (entries) => {
+      const activeEntry = entries.find((entry) => entry.isIntersecting)
+
+      if (activeEntry) {
+        activePublicFlowStep.value = Number((activeEntry.target as HTMLElement).dataset.flowStep)
+      }
+    },
+    { rootMargin: '-42% 0px -42% 0px', threshold: 0 },
+  )
+
+  steps.forEach((step) => publicFlowObserver?.observe(step))
+}
+
+async function loadMyApplications() {
+  if (!currentUser.value) {
+    return
+  }
+
+  const requestId = ++myRequestId
+  myApps.loading = true
+  myApps.error = ''
+
+  try {
+    const page = await queryMyApplications({
+      pageNum: myApps.page,
+      pageSize: myApps.pageSize,
+      appName: myApps.appliedSearch,
+      sortField: 'updateTime',
+      sortOrder: 'descend',
+    })
+
+    if (requestId !== myRequestId) {
+      return
+    }
+
+    myApps.records = page.records
+    myApps.total = page.total
+
+    if (!page.records.length && myApps.page > 1 && page.total > 0) {
+      myApps.page = Math.max(1, Math.ceil(page.total / myApps.pageSize))
+      await loadMyApplications()
+    }
+  } catch (error) {
+    if (requestId !== myRequestId) {
+      return
+    }
+
+    myApps.error = getErrorMessage(error, '我的应用加载失败')
+  } finally {
+    if (requestId === myRequestId) {
+      myApps.loading = false
+    }
+  }
+}
+
+async function loadFeaturedApplications() {
+  if (!currentUser.value) {
+    return
+  }
+
+  const requestId = ++featuredRequestId
+  featuredApps.loading = true
+  featuredApps.error = ''
+
+  try {
+    const page = await queryFeaturedApplications({
+      pageNum: featuredApps.page,
+      pageSize: featuredApps.pageSize,
+      appName: featuredApps.appliedSearch,
+      sortField: 'updateTime',
+      sortOrder: 'descend',
+    })
+
+    if (requestId !== featuredRequestId) {
+      return
+    }
+
+    featuredApps.records = page.records
+    featuredApps.total = page.total
+  } catch (error) {
+    if (requestId !== featuredRequestId) {
+      return
+    }
+
+    featuredApps.error = getErrorMessage(error, '精选应用加载失败')
+  } finally {
+    if (requestId === featuredRequestId) {
+      featuredApps.loading = false
+    }
+  }
+}
+
+async function handleCreateApplication() {
+  if (creating.value) {
+    return
+  }
+
+  const value = prompt.value.trim()
+
+  if (!value) {
+    promptError.value = '请先描述你想创建的应用'
+    return
+  }
+
+  promptError.value = ''
+  creating.value = true
+
+  try {
+    const id = await createApplication(value)
+    await router.push(`/app/${id}`)
+  } catch (error) {
+    promptError.value = getErrorMessage(error, '应用创建失败，请重试')
+  } finally {
+    creating.value = false
+  }
+}
+
+function handleHeroSubmit() {
+  if (currentUser.value) {
+    void handleCreateApplication()
+    return
+  }
+
+  beginPublicBuild()
+}
+
+function searchMyApplications() {
+  myApps.appliedSearch = myApps.search.trim()
+  myApps.page = 1
+  void loadMyApplications()
+}
+
+function resetMyApplications() {
+  myApps.search = ''
+  myApps.appliedSearch = ''
+  myApps.page = 1
+  void loadMyApplications()
+}
+
+function changeMyApplicationsPage(page: number) {
+  myApps.page = page
+  void loadMyApplications()
+}
+
+function searchFeaturedApplications() {
+  featuredApps.appliedSearch = featuredApps.search.trim()
+  featuredApps.page = 1
+  void loadFeaturedApplications()
+}
+
+function resetFeaturedApplications() {
+  featuredApps.search = ''
+  featuredApps.appliedSearch = ''
+  featuredApps.page = 1
+  void loadFeaturedApplications()
+}
+
+function changeFeaturedApplicationsPage(page: number) {
+  featuredApps.page = page
+  void loadFeaturedApplications()
+}
+
+function openOwnerApplication(app: ApplicationRecord) {
+  void router.push(`/app/${app.id}`)
+}
+
+function editOwnerApplication(app: ApplicationRecord) {
+  void router.push(`/app/${app.id}/edit`)
+}
+
+function openFeaturedApplication(app: ApplicationRecord) {
+  void router.push(`/featured/${app.id}`)
+}
+
+async function handleDeleteApplication(app: ApplicationRecord) {
+  if (deletingId.value) {
+    return
+  }
+
+  deletingId.value = app.id
+
+  try {
+    await deleteOwnerApplication(app.id)
+    message.success(`已删除 ${app.appName?.trim() || '应用'}`)
+
+    if (myApps.records.length === 1 && myApps.page > 1) {
+      myApps.page -= 1
+    }
+
+    await loadMyApplications()
+  } catch (error) {
+    message.error(getErrorMessage(error, '删除应用失败'))
+  } finally {
+    deletingId.value = ''
+  }
+}
+
+watch(
+  currentUser,
+  (user) => {
+    if (user) {
+      void loadMyApplications()
+      void loadFeaturedApplications()
+      return
+    }
+
+    myRequestId += 1
+    featuredRequestId += 1
+    myApps.records = []
+    featuredApps.records = []
+  },
+  { immediate: true },
+)
+
+watch(
+  [currentUser, status],
+  async ([user, sessionStatus]) => {
+    if (user || sessionStatus === 'idle' || sessionStatus === 'loading') {
+      stopPublicFlowObserver()
+      return
+    }
+
+    await nextTick()
+    startPublicFlowObserver()
+  },
+  { immediate: true, flush: 'post' },
+)
+
+onBeforeUnmount(stopPublicFlowObserver)
 </script>
 
 <template>
-  <section v-if="currentUser" class="workspace-page">
-    <header class="workspace-intro">
-      <div>
-        <p>WORKSPACE / CONNECTED</p>
-        <h1>{{ displayName }}，工作区已就绪。</h1>
-        <span>从一个真实问题开始，把需求逐步推进到可预览的应用。</span>
-      </div>
-
-      <div class="workspace-session" aria-label="当前工作区状态">
-        <i aria-hidden="true"></i>
-        <div>
-          <small>SESSION</small>
-          <strong>连接正常</strong>
-        </div>
-        <code>{{ currentUser.userRole }}</code>
-      </div>
-    </header>
-
-    <div class="workspace-grid">
-      <section class="workspace-launch" aria-labelledby="workspace-launch-title">
-        <div class="workspace-section-label">
-          <span>START WITH INTENT</span>
-          <code>READY</code>
-        </div>
-
-        <h2 id="workspace-launch-title">一句清晰的描述，是应用的第一块结构。</h2>
-        <p>
-          先确认使用者、要解决的问题和最关键的流程。Auto Code 会让这些信息沿着同一条构建轨迹继续生长。
-        </p>
-
-        <div class="prompt-dock" aria-label="创作需求示例">
-          <span class="prompt-dock__mark" aria-hidden="true">›</span>
-          <strong>创建一个门店巡检应用，员工可以拍照提交异常</strong>
-          <small>PROMPT EXAMPLE</small>
-        </div>
-
-        <div class="workspace-launch__footer">
-          <router-link v-if="isAdmin" class="workspace-primary-action" to="/admin/userManage">
-            管理用户与权限
-          </router-link>
-          <span v-else>创作会话已连接</span>
-          <p>{{ isAdmin ? '管理员工具已就绪' : '账号权限已确认' }}</p>
-        </div>
-      </section>
-
-      <aside class="build-trace" aria-label="工作区状态轨迹">
-        <div class="build-trace__header">
-          <div>
-            <small>BUILD TRACE</small>
-            <strong>当前工作区</strong>
-          </div>
-          <span>LIVE</span>
-        </div>
-
-        <ol>
-          <li class="build-trace__step build-trace__step--complete">
-            <i aria-hidden="true"></i>
-            <div>
-              <small>IDENTITY</small>
-              <strong>身份已确认</strong>
-              <span>{{ displayName }} · {{ roleLabel }}</span>
-            </div>
-          </li>
-          <li class="build-trace__step build-trace__step--complete">
-            <i aria-hidden="true"></i>
-            <div>
-              <small>WORKSPACE</small>
-              <strong>会话已连接</strong>
-              <span>安全状态由服务端会话维护</span>
-            </div>
-          </li>
-          <li class="build-trace__step">
-            <i aria-hidden="true"></i>
-            <div>
-              <small>NEXT</small>
-              <strong>等待新的创作指令</strong>
-              <span>从目标、用户和流程开始描述</span>
-            </div>
-          </li>
-        </ol>
-
-        <dl>
-          <div>
-            <dt>账号</dt>
-            <dd>@{{ currentUser.userAccount }}</dd>
-          </div>
-          <div>
-            <dt>角色</dt>
-            <dd>{{ roleLabel }}</dd>
-          </div>
-        </dl>
-      </aside>
-    </div>
+  <section v-if="isSessionLoading" class="session-resolving" role="status">
+    <span aria-hidden="true"></span>
+    <strong>正在连接工作区</strong>
   </section>
 
-  <section v-else class="public-home" :class="{ 'public-home--loading': isSessionLoading }">
-    <div class="public-home__copy">
-      <p>IDEA TO APP / AUTO CODE</p>
-      <h1>把一句需求，推进成可以使用的应用。</h1>
-      <span>
-        用自然语言说明目标、用户与流程，在同一个工作区里生成、预览并继续调整。
-      </span>
+  <section v-else :class="currentUser ? 'app-home' : 'public-home'">
+    <div class="public-home__hero">
+      <div class="public-home__ambient" aria-hidden="true"><span></span><span></span></div>
+      <div class="idea-field idea-field--public" aria-hidden="true">
+        <span class="idea-field__orbit"></span>
+      </div>
 
-      <div class="public-home__actions">
-        <router-link class="workspace-primary-action" to="/user/login">登录</router-link>
-        <router-link class="public-home__secondary" to="/user/register">创建账号</router-link>
+      <div class="public-home__copy">
+        <h1>把脑海里的工作方式<span>写成一个应用</span></h1>
+        <div class="public-home__intro">
+          不用先画原型，也不用拆技术任务。告诉我们谁会使用、要解决什么，以及你期待它如何工作。
+        </div>
+
+        <form class="public-builder" @submit.prevent="handleHeroSubmit">
+          <a-textarea
+            v-model:value="prompt"
+            class="public-builder__input"
+            :auto-size="{ minRows: 6, maxRows: 12 }"
+            placeholder="例如：为社区活动做一个报名、通知与现场签到工具，还能导出参与名单"
+            aria-label="描述你想创建的应用"
+            :disabled="creating"
+            @input="promptError = ''"
+          />
+          <div class="public-builder__toolbar">
+            <a-button
+              class="public-builder__send"
+              type="primary"
+              html-type="submit"
+              shape="circle"
+              size="large"
+              :loading="creating"
+              :disabled="creating || !prompt.trim()"
+              aria-label="发送需求并开始创建"
+            >
+              <SendOutlined v-if="!creating" class="public-builder__send-icon" aria-hidden="true" />
+            </a-button>
+          </div>
+        </form>
+
+        <p v-if="currentUser && promptError" class="public-builder__error" role="alert">
+          {{ promptError }}
+        </p>
+
+        <div class="public-builder__ideas" aria-label="需求示例">
+          <span>试试这些</span>
+          <a-button
+            v-for="idea in promptIdeas"
+            :key="idea"
+            type="default"
+            size="small"
+            :disabled="creating"
+            @click="applyPromptIdea(idea)"
+          >
+            {{ idea }}
+          </a-button>
+        </div>
+
+        <p v-if="!currentUser" class="public-home__account">
+          已有账号？<router-link to="/user/login">登录后继续创作</router-link>
+          <span aria-hidden="true">·</span>
+          <router-link to="/user/register">免费创建账号</router-link>
+        </p>
       </div>
     </div>
 
-    <aside class="public-trace" aria-label="Auto Code 创作流程">
-      <div class="public-trace__top">
-        <span>AUTO CODE / BUILD TRACE</span>
-        <code>01—03</code>
+    <template v-if="currentUser">
+      <AppCollection
+        v-model:search-value="myApps.search"
+        eyebrow="YOUR WORK"
+        title="我的应用"
+        description="最近更新的应用排在前面。"
+        :records="myApps.records"
+        :current="myApps.page"
+        :page-size="myApps.pageSize"
+        :total="myApps.total"
+        :loading="myApps.loading"
+        :error="myApps.error"
+        :deleting-id="deletingId"
+        :creator="currentUser"
+        owner
+        empty-title="还没有应用"
+        empty-description="在上方写下第一条需求，创建结果会出现在这里。"
+        @search="searchMyApplications"
+        @reset="resetMyApplications"
+        @retry="loadMyApplications"
+        @page-change="changeMyApplicationsPage"
+        @open="openOwnerApplication"
+        @edit="editOwnerApplication"
+        @delete="handleDeleteApplication"
+      />
+
+      <AppCollection
+        v-model:search-value="featuredApps.search"
+        eyebrow="CURATED BUILDS"
+        title="精选应用"
+        description="查看已经完成并公开的应用。"
+        :records="featuredApps.records"
+        :current="featuredApps.page"
+        :page-size="featuredApps.pageSize"
+        :total="featuredApps.total"
+        :loading="featuredApps.loading"
+        :error="featuredApps.error"
+        empty-title="暂无精选应用"
+        empty-description="符合当前筛选条件的精选应用会显示在这里。"
+        @search="searchFeaturedApplications"
+        @reset="resetFeaturedApplications"
+        @retry="loadFeaturedApplications"
+        @page-change="changeFeaturedApplicationsPage"
+        @open="openFeaturedApplication"
+      />
+    </template>
+
+    <section
+      v-else
+      ref="publicFlowRef"
+      class="public-flow public-flow--story public-flow--pages"
+      aria-labelledby="public-flow-title"
+    >
+      <div class="public-flow__ambient" aria-hidden="true"><span></span><span></span></div>
+
+      <header class="public-flow-pages__intro">
+        <p>HOW AUTO CODE WORKS</p>
+        <h2 id="public-flow-title">看见一个想法<span>如何成为应用</span></h2>
+      </header>
+
+      <div class="public-flow-pages__list">
+        <article
+          v-for="(item, index) in publicFlowSteps"
+          :key="item.scene"
+          class="public-flow__page"
+          :class="{ 'public-flow__page--active': activePublicFlowStep === index }"
+          :data-flow-step="index"
+          :aria-current="activePublicFlowStep === index ? 'step' : undefined"
+        >
+          <div class="public-flow__copy">
+            <div class="public-flow__meta">
+              <span>{{ item.index }}</span>
+              <small>{{ item.label }}</small>
+            </div>
+            <h3>{{ item.title }}</h3>
+            <p>{{ item.description }}</p>
+          </div>
+
+          <div class="public-flow__screen" :data-scene="item.scene" aria-hidden="true">
+            <div class="public-flow__screen-bar">
+              <span><i></i><i></i><i></i></span>
+              <small>LIVE BUILD</small>
+              <b>{{ item.label }}</b>
+            </div>
+
+            <div class="flow-scene" :class="`flow-scene--${item.scene}`">
+              <template v-if="item.scene === 'prompt'">
+                <div class="flow-scene__prompt-mark">YOU</div>
+                <div class="flow-scene__prompt-copy">
+                  <span>需求描述</span>
+                  <strong>创建一个门店巡检应用</strong>
+                  <p>支持拍照上报异常和处理进度</p>
+                </div>
+                <i class="flow-scene__caret"></i>
+              </template>
+
+              <template v-else-if="item.scene === 'generate'">
+                <div class="flow-scene__code">
+                  <small>BUILDING APPLICATION</small>
+                  <i></i><i></i><i></i><i></i><i></i><i></i>
+                </div>
+                <div class="flow-scene__modules">
+                  <span><i></i><small>PAGE</small></span>
+                  <span><i></i><small>DATA</small></span>
+                  <span><i></i><small>ACTION</small></span>
+                </div>
+                <span class="flow-scene__scanner"></span>
+              </template>
+
+              <template v-else-if="item.scene === 'preview'">
+                <div class="flow-scene__preview-top">
+                  <strong>门店巡检</strong>
+                  <span>今日任务</span>
+                </div>
+                <div class="flow-scene__preview-stats">
+                  <span><small>待巡检</small><b>12</b></span>
+                  <span><small>已完成</small><b>28</b></span>
+                  <span><small>异常项</small><b>03</b></span>
+                </div>
+                <div class="flow-scene__preview-list"><i></i><i></i><i></i></div>
+              </template>
+
+              <template v-else>
+                <div class="flow-scene__published-mark">✓</div>
+                <small>READY TO SHARE</small>
+                <strong>应用已发布</strong>
+                <p>auto-code.app/store-check</p>
+                <div class="flow-scene__published-actions">
+                  <span>打开应用</span><span>复制链接</span>
+                </div>
+              </template>
+            </div>
+          </div>
+        </article>
       </div>
-      <ol>
-        <li><span>01</span><strong>描述真实需求</strong><small>PROMPT</small></li>
-        <li><span>02</span><strong>生成应用结构</strong><small>BUILD</small></li>
-        <li><span>03</span><strong>预览并继续调整</strong><small>REFINE</small></li>
-      </ol>
-    </aside>
+    </section>
   </section>
 </template>
 
-<style scoped>
-.workspace-page,
-.public-home {
-  width: min(100%, 1240px);
-  margin: 0 auto;
-}
-
-.workspace-page {
-  display: grid;
-  gap: 32px;
-  animation: workspace-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.workspace-intro {
-  display: flex;
-  gap: 32px;
-  align-items: end;
-  justify-content: space-between;
-  padding: 8px 0 28px;
-  border-bottom: 1px solid var(--ac-line);
-}
-
-.workspace-intro p,
-.workspace-section-label,
-.public-home__copy > p {
-  margin: 0;
-  color: var(--ac-blue);
-  font-family: var(--ac-font-code);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.11em;
-}
-
-.workspace-intro h1 {
-  margin: 10px 0 8px;
-  font-family: var(--ac-font-display);
-  font-size: 42px;
-  font-weight: 650;
-  line-height: 1.12;
-  letter-spacing: 0;
-}
-
-.workspace-intro > div > span {
-  color: var(--ac-muted);
-  font-size: 15px;
-}
-
-.workspace-session {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 11px;
-  align-items: center;
-  min-width: 224px;
-  padding: 12px 14px;
-  background: var(--ac-white);
-  border: 1px solid var(--ac-line);
-  border-radius: 8px;
-}
-
-.workspace-session > i {
-  width: 9px;
-  height: 9px;
-  background: var(--ac-green);
-  border-radius: 50%;
-  box-shadow: 0 0 0 5px rgb(8 168 138 / 12%);
-}
-
-.workspace-session div {
-  display: grid;
-}
-
-.workspace-session small,
-.workspace-session code {
-  color: var(--ac-muted);
-  font-family: var(--ac-font-code);
-  font-size: 9px;
-}
-
-.workspace-session strong {
-  margin-top: 2px;
-  font-size: 13px;
-}
-
-.workspace-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(330px, 0.65fr);
-  border: 1px solid var(--ac-line);
-  border-radius: 8px;
-  box-shadow: 0 20px 52px rgb(16 35 63 / 8%);
-}
-
-.workspace-launch {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 520px;
-  padding: 44px;
-  background: var(--ac-white);
-  border-radius: 8px 0 0 8px;
-}
-
-.workspace-section-label {
-  display: flex;
-  justify-content: space-between;
-}
-
-.workspace-section-label code {
-  color: #087a68;
-  font-size: 9px;
-}
-
-.workspace-launch h2 {
-  max-width: 13em;
-  margin: 72px 0 18px;
-  font-family: var(--ac-font-display);
-  font-size: 46px;
-  font-weight: 650;
-  line-height: 1.1;
-  letter-spacing: 0;
-}
-
-.workspace-launch > p {
-  max-width: 48em;
-  margin: 0;
-  color: var(--ac-muted);
-  font-size: 15px;
-  line-height: 1.8;
-}
-
-.prompt-dock {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 13px;
-  align-items: center;
-  min-height: 66px;
-  margin-top: 38px;
-  padding: 14px 16px;
-  background: #f5f8fb;
-  border: 1px solid #c8d5df;
-  border-left: 3px solid var(--ac-green);
-  border-radius: 8px;
-}
-
-.prompt-dock__mark {
-  color: var(--ac-green);
-  font-family: var(--ac-font-code);
-  font-size: 25px;
-  line-height: 1;
-}
-
-.prompt-dock strong {
-  min-width: 0;
-  font-size: 14px;
-  font-weight: 650;
-}
-
-.prompt-dock small {
-  color: var(--ac-muted);
-  font-family: var(--ac-font-code);
-  font-size: 8px;
-}
-
-.workspace-launch__footer {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: auto;
-  padding-top: 32px;
-}
-
-.workspace-launch__footer > span,
-.workspace-launch__footer p {
-  color: var(--ac-muted);
-  font-size: 12px;
-}
-
-.workspace-launch__footer p {
-  margin: 0;
-}
-
-.workspace-primary-action,
-.public-home__secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0 20px;
-  font-weight: 700;
-  text-decoration: none;
-  border-radius: 8px;
-}
-
-.workspace-primary-action {
-  color: var(--ac-white);
-  background: var(--ac-blue);
-}
-
-.workspace-primary-action:hover {
-  color: var(--ac-white);
-  background: var(--ac-blue-deep);
-}
-
-.build-trace {
-  min-width: 0;
-  padding: 36px 32px 28px;
-  color: #edf5ff;
-  background:
-    linear-gradient(rgb(255 255 255 / 5%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 5%) 1px, transparent 1px), #13335b;
-  background-size: 28px 28px;
-  border-radius: 0 8px 8px 0;
-}
-
-.build-trace__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-bottom: 22px;
-  border-bottom: 1px solid rgb(255 255 255 / 14%);
-}
-
-.build-trace__header div {
-  display: grid;
-}
-
-.build-trace__header small,
-.build-trace__header span,
-.build-trace__step small {
-  color: rgb(255 255 255 / 54%);
-  font-family: var(--ac-font-code);
-  font-size: 9px;
-  letter-spacing: 0.09em;
-}
-
-.build-trace__header strong {
-  margin-top: 4px;
-}
-
-.build-trace__header > span {
-  color: #74e0ca;
-}
-
-.build-trace ol {
-  position: relative;
-  display: grid;
-  gap: 28px;
-  margin: 34px 0;
-  padding: 0 0 0 32px;
-  list-style: none;
-}
-
-.build-trace ol::before {
-  position: absolute;
-  top: 10px;
-  bottom: 12px;
-  left: 5px;
-  width: 1px;
-  background: rgb(255 255 255 / 18%);
-  content: '';
-}
-
-.build-trace__step {
-  position: relative;
-}
-
-.build-trace__step > i {
-  position: absolute;
-  top: 6px;
-  left: -32px;
-  width: 11px;
-  height: 11px;
-  background: #13335b;
-  border: 2px solid #8499b4;
-  border-radius: 50%;
-}
-
-.build-trace__step--complete > i {
-  background: var(--ac-green);
-  border-color: #baffef;
-  box-shadow: 0 0 0 6px rgb(8 168 138 / 12%);
-}
-
-.build-trace__step div {
-  display: grid;
-}
-
-.build-trace__step strong {
-  margin-top: 3px;
-  font-size: 14px;
-}
-
-.build-trace__step span {
-  margin-top: 3px;
-  color: rgb(255 255 255 / 58%);
-  font-size: 11px;
-}
-
-.build-trace dl {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  margin: 0;
-  padding-top: 22px;
-  border-top: 1px solid rgb(255 255 255 / 14%);
-}
-
-.build-trace dl div + div {
-  padding-left: 18px;
-  border-left: 1px solid rgb(255 255 255 / 12%);
-}
-
-.build-trace dt {
-  color: rgb(255 255 255 / 48%);
-  font-size: 10px;
-}
-
-.build-trace dd {
-  margin: 4px 0 0;
-  overflow: hidden;
-  font-family: var(--ac-font-code);
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.public-home {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(380px, 0.82fr);
-  gap: 76px;
-  align-items: center;
-  min-height: 630px;
-}
-
-.public-home--loading {
-  opacity: 0.65;
-}
-
-.public-home__copy h1 {
-  max-width: 11em;
-  margin: 14px 0 24px;
-  font-family: var(--ac-font-display);
-  font-size: 62px;
-  font-weight: 650;
-  line-height: 1.02;
-  letter-spacing: 0;
-}
-
-.public-home__copy > span {
-  display: block;
-  max-width: 40em;
-  color: var(--ac-muted);
-  font-size: 16px;
-  line-height: 1.8;
-}
-
-.public-home__actions {
-  display: flex;
-  gap: 12px;
-  margin-top: 32px;
-}
-
-.public-home__secondary {
-  color: var(--ac-ink);
-  background: var(--ac-white);
-  border: 1px solid var(--ac-line);
-}
-
-.public-trace {
-  padding: 34px;
-  background: var(--ac-white);
-  border: 1px solid var(--ac-line);
-  border-radius: 8px;
-  box-shadow: var(--ac-shadow);
-}
-
-.public-trace__top {
-  display: flex;
-  justify-content: space-between;
-  padding-bottom: 20px;
-  color: var(--ac-blue);
-  font-family: var(--ac-font-code);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  border-bottom: 1px solid var(--ac-line);
-}
-
-.public-trace ol {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.public-trace li {
-  display: grid;
-  grid-template-columns: 34px 1fr auto;
-  gap: 14px;
-  align-items: center;
-  min-height: 88px;
-  border-bottom: 1px solid var(--ac-line);
-}
-
-.public-trace li > span,
-.public-trace li > small {
-  color: var(--ac-muted);
-  font-family: var(--ac-font-code);
-  font-size: 9px;
-}
-
-.public-trace li > span {
-  color: var(--ac-green);
-  font-size: 12px;
-}
-
-@keyframes workspace-enter {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-}
-
-@media (max-width: 900px) {
-  .workspace-grid,
-  .public-home {
-    grid-template-columns: 1fr;
-  }
-
-  .workspace-launch {
-    border-radius: 8px 8px 0 0;
-  }
-
-  .build-trace {
-    border-radius: 0 0 8px 8px;
-  }
-
-  .public-home {
-    width: min(100%, 680px);
-    gap: 40px;
-    min-height: auto;
-  }
-}
-
-@media (max-width: 600px) {
-  .workspace-page {
-    gap: 20px;
-  }
-
-  .workspace-intro {
-    display: grid;
-    gap: 20px;
-    align-items: start;
-    padding-bottom: 22px;
-  }
-
-  .workspace-intro h1 {
-    font-size: 32px;
-  }
-
-  .workspace-session {
-    width: 100%;
-  }
-
-  .workspace-launch {
-    min-height: auto;
-    padding: 28px 22px;
-  }
-
-  .workspace-launch h2 {
-    margin-top: 46px;
-    font-size: 34px;
-  }
-
-  .prompt-dock {
-    grid-template-columns: auto 1fr;
-  }
-
-  .prompt-dock small {
-    grid-column: 2;
-  }
-
-  .workspace-launch__footer {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .workspace-primary-action {
-    width: 100%;
-  }
-
-  .workspace-launch__footer p {
-    text-align: center;
-  }
-
-  .build-trace {
-    padding: 28px 22px;
-  }
-
-  .public-home__copy h1 {
-    font-size: 40px;
-  }
-
-  .public-home__copy > span {
-    font-size: 14px;
-  }
-
-  .public-home__actions {
-    flex-direction: column;
-  }
-
-  .public-home__secondary {
-    width: 100%;
-  }
-
-  .public-trace {
-    padding: 24px 20px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workspace-page {
-    animation: none;
-  }
-}
-</style>
+<style scoped src="../assets/home-page.css"></style>

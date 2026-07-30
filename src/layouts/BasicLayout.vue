@@ -1,23 +1,34 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
-import { RouterView } from 'vue-router'
+import { RouterView, useRoute } from 'vue-router'
 
 import GlobalFooter from '@/components/GlobalFooter.vue'
 import GlobalHeader from '@/components/GlobalHeader.vue'
 import { useLoginUserStore } from '@/stores/loginUser'
 
 const loginUserStore = useLoginUserStore()
+const route = useRoute()
 const { currentUser, status } = storeToRefs(loginUserStore)
 const isWorkspace = computed(() => !!currentUser.value)
+const isFullWorkspace = computed(() => route.meta.layout === 'workspace')
+const isHome = computed(() => route.path === '/')
 const showPublicFooter = computed(() => status.value === 'guest' && !currentUser.value)
 </script>
 
 <template>
-  <a-layout class="basic-layout" :class="{ 'basic-layout--workspace': isWorkspace }">
-    <GlobalHeader />
+  <a-layout
+    class="basic-layout"
+    :class="{
+      'basic-layout--workspace': isWorkspace,
+      'basic-layout--full-workspace': isFullWorkspace,
+      'basic-layout--home': isHome,
+    }"
+  >
+    <a class="skip-link" href="#main-content">跳到主要内容</a>
+    <GlobalHeader v-if="!isFullWorkspace" />
 
-    <a-layout-content class="basic-layout__content">
+    <a-layout-content id="main-content" class="basic-layout__content" role="main" tabindex="-1">
       <RouterView />
     </a-layout-content>
 
@@ -73,6 +84,12 @@ body,
 
 html {
   background: var(--ac-mist);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar {
+  display: none;
 }
 
 body {
@@ -112,6 +129,48 @@ select {
   padding-top: 32px;
 }
 
+.basic-layout--home .basic-layout__content {
+  max-width: none;
+  padding: 0;
+}
+
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 100;
+  padding: 10px 14px;
+  color: var(--ac-white);
+  font-weight: 700;
+  text-decoration: none;
+  background: var(--ac-ink);
+  border-radius: 8px;
+  transform: translateY(-160%);
+  transition: transform 160ms ease;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+.skip-link:focus-visible {
+  outline: 3px solid rgb(255 255 255 / 92%);
+  outline-offset: 3px;
+}
+
+.basic-layout--full-workspace {
+  height: 100vh;
+  overflow: hidden;
+}
+
+.basic-layout--full-workspace .basic-layout__content {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-width: none;
+  padding: 0;
+  overflow: hidden;
+}
+
 a,
 button,
 input,
@@ -121,13 +180,24 @@ select {
 }
 
 :focus-visible {
-  outline-color: var(--ac-blue);
+  outline: 3px solid rgb(18 107 238 / 30%);
+  outline-offset: 2px;
 }
 
 @supports (min-height: 100dvh) {
   body,
   .basic-layout {
     min-height: 100dvh;
+  }
+
+  .basic-layout--full-workspace {
+    height: 100dvh;
+  }
+}
+
+@media (max-width: 767px) {
+  .basic-layout--full-workspace .basic-layout__content {
+    padding: 0;
   }
 }
 </style>

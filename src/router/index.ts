@@ -2,7 +2,6 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { message } from 'ant-design-vue'
 
 import HomePage from '@/pages/HomePage.vue'
-import UserManagePage from '@/pages/admin/UserManagePage.vue'
 import UserRegisterPage from '@/pages/user/UserRegisterPage.vue'
 import UserLoginPage from '@/pages/user/UserLoginPage.vue'
 import UserChangePasswordPage from '@/pages/user/UserChangePasswordPage.vue'
@@ -40,8 +39,44 @@ const router = createRouter({
     {
       path: '/admin/userManage',
       name: '用户管理',
-      component: UserManagePage,
+      component: () => import('@/pages/admin/UserManagePage.vue'),
       meta: { title: '用户管理', requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/app/:id',
+      name: '应用生成',
+      component: () => import('@/pages/app/AppWorkspacePage.vue'),
+      meta: { title: '应用生成', requiresAuth: true, layout: 'workspace' },
+    },
+    {
+      path: '/app/:id/edit',
+      name: '修改应用',
+      component: () => import('@/pages/app/OwnerAppEditPage.vue'),
+      meta: { title: '修改应用', requiresAuth: true },
+    },
+    {
+      path: '/featured/:id',
+      name: '精选应用详情',
+      component: () => import('@/pages/app/FeaturedAppDetailPage.vue'),
+      meta: { title: '精选应用' },
+    },
+    {
+      path: '/admin/appManage',
+      name: '应用管理',
+      component: () => import('@/pages/admin/AppManagePage.vue'),
+      meta: { title: '应用管理', requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/admin/chatManage',
+      name: '对话管理',
+      component: () => import('@/pages/admin/ChatHistoryManagePage.vue'),
+      meta: { title: '对话管理', requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/admin/app/:id/edit',
+      name: '管理员修改应用',
+      component: () => import('@/pages/admin/AdminAppEditPage.vue'),
+      meta: { title: '修改应用', requiresAuth: true, requiresAdmin: true },
     },
     {
       path: '/403',
