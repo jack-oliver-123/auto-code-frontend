@@ -532,11 +532,6 @@ onUnmounted(() => {
     box-shadow 240ms ease;
 }
 
-.auth-shell[data-phase='secure'] .auth-app-outline {
-  border-color: var(--auth-green);
-  box-shadow: 0 24px 64px rgb(16 94 80 / 12%);
-}
-
 .auth-app-outline__top {
   display: flex;
   gap: 7px;
@@ -715,12 +710,6 @@ onUnmounted(() => {
     transform 220ms ease;
 }
 
-.auth-shell[data-phase='identity'] .auth-prompt {
-  border-color: var(--auth-blue);
-  box-shadow: 0 16px 36px rgb(23 105 224 / 12%);
-  transform: translateY(8px);
-}
-
 .auth-prompt small {
   display: block;
   color: var(--auth-green);
@@ -769,6 +758,12 @@ onUnmounted(() => {
 .auth-shell :focus-visible {
   outline: 3px solid rgb(23 105 224 / 24%);
   outline-offset: 4px;
+}
+
+.auth-shell .auth-form .ant-input:focus-visible,
+.auth-shell .auth-form .ant-input-affix-wrapper:focus-visible,
+.auth-shell .auth-form .ant-input-affix-wrapper:focus-within {
+  outline: none;
 }
 
 @keyframes auth-caret-blink {
@@ -835,7 +830,7 @@ onUnmounted(() => {
   }
 }
 
-@media (max-width: 980px) {
+@media (max-width: 1100px) {
   .auth-stage {
     grid-template-columns: 1fr minmax(360px, 440px);
     gap: 56px;

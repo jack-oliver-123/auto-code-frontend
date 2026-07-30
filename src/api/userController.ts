@@ -111,6 +111,21 @@ export async function changePassword(
   })
 }
 
+/** 此处后端没有提供注释 POST /user/password/reset */
+export async function resetPassword(
+  body: API.UserPasswordResetDTO,
+  options?: { [key: string]: any }
+) {
+  return request<API.BaseResponseUserPasswordResetResultVO>('/user/password/reset', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    data: body,
+    ...(options || {}),
+  })
+}
+
 /** 此处后端没有提供注释 POST /user/register */
 export async function userRegister(body: API.UserRegisterDTO, options?: { [key: string]: any }) {
   return request<API.BaseResponseLong>('/user/register', {

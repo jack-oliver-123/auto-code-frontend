@@ -63,6 +63,22 @@
   min-height: auto;
 }
 
+.auth-form .ant-input:focus,
+.auth-form .ant-input-focused,
+.auth-form .ant-input-affix-wrapper:focus,
+.auth-form .ant-input-affix-wrapper-focused,
+.auth-form .ant-input-affix-wrapper:focus-within {
+  border-color: var(--auth-blue);
+  outline: none;
+  box-shadow:
+    0 0 0 4px var(--auth-focus-ring),
+    0 10px 28px rgb(23 105 224 / 10%);
+}
+
+.auth-form .ant-input-affix-wrapper .ant-input:focus {
+  box-shadow: none;
+}
+
 .auth-form .ant-form-item-explain-error {
   padding-top: 3px;
   font-size: 12px;
