@@ -17,6 +17,11 @@ export class ApiError extends Error {
   }
 }
 
+export function asGeneratedLongId(id: string): number {
+  // OpenAPI types Long as number, but the JSON transport keeps the validated decimal string intact.
+  return id as unknown as number
+}
+
 export function unwrapApiData<T>(response: AxiosResponse<ApiPayload<T>>, fallback: string): T {
   const payload = response.data
 
@@ -57,4 +62,28 @@ export function getErrorMessage(error: unknown, fallback: string): string {
   }
 
   return fallback
+}
+
+export function getApiErrorCode(error: unknown): number | undefined {
+  if (error instanceof ApiError) {
+    return error.code
+  }
+
+  if (axios.isAxiosError(error)) {
+    return (error.response?.data as { code?: number } | undefined)?.code
+  }
+
+  return undefined
+}
+
+export function isForbiddenError(error: unknown): boolean {
+  return (
+    getApiErrorCode(error) === 40101 ||
+    (axios.isAxiosError(error) && error.response?.status === 403)
+  )
+}
+
+export function isNotFoundError(error: unknown): boolean {
+  const code = getApiErrorCode(error)
+  return code === 40400 || (axios.isAxiosError(error) && error.response?.status === 404)
 }
